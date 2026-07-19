@@ -9,6 +9,8 @@
   let outputDir = '../downloads';
   let isDownloading = false;
   let statusMsg = '';
+  let successCount = 0;
+  let failCount = 0;
 
   const presets = [
     { name: $_('preset.best'), icon: '🎬', desc: $_('preset.best.desc') },
@@ -18,13 +20,24 @@
   ];
 
   $: availablePresets = config?.presets?.length ? config.presets : presets;
+
+  // Parse URLs: one per line, ignore empty lines
+  $: urls = url.split('\n').map(u => u.trim()).filter(u => u.length > 0);
+  $: urlCount = urls.length;
+
   let commandPreview = '';
 
   function updatePreview() {
     const preset = availablePresets.find(p => p.name === selectedPreset);
     const args = preset?.args || '';
     const out = outputDir || './downloads';
-    commandPreview = `yt-dlp ${args} -o "${out}/%(title)s.%(ext)s" --ffmpeg-location "./ffmpeg/ffmpeg.exe" "${url}"`;
+    if (urls.length === 0) {
+      commandPreview = '';
+    } else if (urls.length === 1) {
+      commandPreview = `yt-dlp ${args} -o "${out}/%(title)s.%(ext)s" "${urls[0]}"`;
+    } else {
+      commandPreview = `yt-dlp ${args} -o "${out}/%(title)s.%(ext)s" "${urls[0]}"\n  ... 共 ${urls.length} 个链接，将依次添加到队列`;
+    }
   }
 
   $: if (url || outputDir || selectedPreset || availablePresets) {
@@ -32,17 +45,28 @@
   }
 
   async function handleDownload() {
-    if (!url) return;
+    const validUrls = urls;
+    if (validUrls.length === 0) return;
     isDownloading = true;
-    statusMsg = '正在添加下载...';
-    try {
-      const id = await addDownload(url, selectedPreset, outputDir);
-      statusMsg = '正在启动下载...';
-      await startDownload(id);
-      statusMsg = '下载已添加到队列';
-    } catch (e) {
-      statusMsg = `下载失败: ${e}`;
+    successCount = 0;
+    failCount = 0;
+    statusMsg = `正在添加 ${validUrls.length} 个下载任务...`;
+    for (let i = 0; i < validUrls.length; i++) {
+      const u = validUrls[i];
+      statusMsg = `[${i + 1}/${validUrls.length}] 正在添加...`;
+      try {
+        const id = await addDownload(u, selectedPreset, outputDir);
+        await startDownload(id);
+        successCount++;
+      } catch (e) {
+        failCount++;
+        console.error(`Download failed for ${u}: ${e}`);
+      }
     }
+    const parts = [];
+    if (successCount > 0) parts.push(`${successCount} 个成功`);
+    if (failCount > 0) parts.push(`${failCount} 个失败`);
+    statusMsg = `批量下载完成: ${parts.join('，')}`;
     isDownloading = false;
   }
 
@@ -55,9 +79,15 @@
 
 <div class="card">
   <div class="input-group">
-    <label class="input-label" for="simple-url">{$_('simple.url')}</label>
-    <input type="url" id="simple-url" placeholder={$_('simple.url.placeholder')} bind:value={url} />
-    <div class="input-hint">{$_('simple.url.hint')}</div>
+    <label class="input-label" for="simple-url">{$_('simple.url')} {#if urlCount > 1}<span class="badge badge-primary" style="margin-left: 8px;">{urlCount} 个链接</span>{/if}</label>
+    <textarea
+      id="simple-url"
+      bind:value={url}
+      placeholder={$_('simple.url.placeholder')}
+      rows={Math.max(3, Math.min(urlCount + 1, 8))}
+      style="width: 100%; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; color: var(--text-primary); font-family: 'Outfit', sans-serif; font-size: 14px; outline: none; transition: var(--transition); resize: vertical;"
+    ></textarea>
+    <div class="input-hint">{$_('simple.url.hint')} — 每行一个链接，支持批量下载</div>
   </div>
 
   <div class="input-group">
@@ -93,8 +123,8 @@
     </div>
   </div>
 
-  <button class="btn btn-primary" style="width: 100%; margin-top: 8px; padding: 16px; font-size: 16px;" on:click={handleDownload} disabled={isDownloading || !url}>
-    {isDownloading ? $_('simple.downloading') : $_('simple.download')}
+  <button class="btn btn-primary" style="width: 100%; margin-top: 8px; padding: 16px; font-size: 16px;" on:click={handleDownload} disabled={isDownloading || urlCount === 0}>
+    {isDownloading ? $_('simple.downloading') : urlCount > 1 ? `⬇ 批量下载 (${urlCount})` : $_('simple.download')}
   </button>
 
   {#if statusMsg}
