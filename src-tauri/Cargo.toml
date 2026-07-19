@@ -1,6 +1,6 @@
 [package]
-name = "app"
-version = "0.1.0"
+name = "yt-dlp-ui"
+version = "0.9.0"
 description = "YT-DLP UI - A cross-platform GUI for yt-dlp"
 authors = ["you"]
 license = ""
@@ -9,7 +9,7 @@ edition = "2021"
 rust-version = "1.77.2"
 
 [lib]
-name = "app_lib"
+name = "yt_dlp_ui_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

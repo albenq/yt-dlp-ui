@@ -192,6 +192,12 @@
             {toolInfo?.ffmpeg ? $_('setup.ready') : $_('status.not_detected')}
           </span>
         </div>
+        <div class="status-row">
+          <span>ffplay</span>
+          <span style="color: {toolInfo?.ffplay ? 'var(--success)' : 'var(--text-muted)'}; font-weight: 500;">
+            {toolInfo?.ffplay ? $_('setup.ready') : $_('status.not_detected')}
+          </span>
+        </div>
         <div class="status-row" style="margin-top: 10px;">
           <span>{$_('status.engine')}</span>
           <span class="status-dot"></span>
@@ -205,7 +211,7 @@
       {:else if activeView === 'advanced'}
         <div class="view-animate"><AdvancedMode {config} /></div>
       {:else if activeView === 'queue'}
-        <div class="view-animate"><DownloadQueue {config} /></div>
+        <div class="view-animate"><DownloadQueue {config} ffplayAvailable={!!toolInfo?.ffplay} /></div>
       {:else if activeView === 'settings'}
         <div class="view-animate">
           <Settings {config} on:saved={(e) => {

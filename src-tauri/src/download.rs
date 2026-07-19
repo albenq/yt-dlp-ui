@@ -32,6 +32,7 @@ pub struct DownloadTask {
     pub total_bytes: u64,
     pub format_name: String,
     pub output_path: String,
+    pub file_path: Option<String>,
     pub created_at: String,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
@@ -51,6 +52,7 @@ impl DownloadTask {
             total_bytes: 0,
             format_name,
             output_path,
+            file_path: None,
             created_at: Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             started_at: None,
             completed_at: None,
@@ -174,6 +176,7 @@ impl DownloadManager {
         ffmpeg_path: &str,
         args: &str,
         output_dir: &str,
+        app_dir: &str,
     ) -> Result<(), String> {
         let task_id = id.to_string();
         let yt_dlp = yt_dlp_path.to_string();
@@ -211,6 +214,7 @@ impl DownloadManager {
         let cancel_flags = self.cancel_flags.clone();
         let progress_tx = self.progress_tx.clone();
         let completion_tx = self.completion_tx.clone();
+        let app_dir = app_dir.to_string();
 
         std::thread::spawn(move || {
             // Build all args
@@ -284,6 +288,41 @@ impl DownloadManager {
                     }
 
                     if let Ok(line) = line {
+                        // Capture final output file path from yt-dlp output
+                        // Priority: [Merger] > [download] Destination > [VideoCombine]
+                        let mut captured_path: Option<String> = None;
+                        if line.contains("Merging formats into") {
+                            // Final merged file: [Merger] Merging formats into "path"
+                            if let Some(start) = line.find('"') {
+                                if let Some(end) = line[start+1..].find('"') {
+                                    captured_path = Some(line[start+1..start+1+end].to_string());
+                                }
+                            }
+                        } else if line.contains("has already been downloaded") {
+                            // File already exists: [download] path has already been downloaded
+                            if let Some(start) = line.find("[download] ") {
+                                let rest = &line[start+11..];
+                                if let Some(end) = rest.find(" has already been downloaded") {
+                                    captured_path = Some(rest[..end].to_string());
+                                }
+                            }
+                        } else if line.contains("Destination:") && !line.contains("[download] 100%") {
+                            // [download] Destination: path  or [ExtractAudio] Destination: path
+                            if let Some(dest) = line.split("Destination: ").nth(1) {
+                                captured_path = Some(dest.trim().to_string());
+                            }
+                        }
+                        if let Some(rel) = captured_path {
+                            let abs = if !std::path::Path::new(&rel).is_absolute() {
+                                std::path::PathBuf::from(&app_dir).join(&rel)
+                            } else {
+                                std::path::PathBuf::from(&rel)
+                            };
+                            let mut tasks = tasks_clone.lock().unwrap();
+                            if let Some(t) = tasks.iter_mut().find(|t| t.id == task_id) {
+                                t.file_path = Some(abs.to_string_lossy().to_string());
+                            }
+                        }
                         if line.contains("[download]") && line.contains('%') {
                             let p = parse_progress(&line);
                             let s = parse_speed(&line);
@@ -319,6 +358,36 @@ impl DownloadManager {
                 if success && error_msg.is_empty() {
                     t.status = DownloadStatus::Completed;
                     t.progress = 100.0;
+                    // Fallback: if file_path wasn't captured from output, scan output dir for newest video
+                    if t.file_path.is_none() {
+                        let scan_dir = std::path::Path::new(&out_dir);
+                        if scan_dir.exists() {
+                            let exts = ["mp4","mkv","webm","mov","avi","flv","m4a","mp3","wav","flac","ogg"];
+                            let mut best: Option<(std::path::PathBuf, std::time::SystemTime)> = None;
+                            if let Ok(entries) = std::fs::read_dir(scan_dir) {
+                                for entry in entries.flatten() {
+                                    let path = entry.path();
+                                    if path.is_file() {
+                                        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                                            if exts.contains(&ext) {
+                                                if let Ok(meta) = path.metadata() {
+                                                    if let Ok(mtime) = meta.modified() {
+                                                        match &best {
+                                                            Some((_, t)) if mtime <= *t => {}
+                                                            _ => best = Some((path, mtime)),
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some((path, _)) = best {
+                                t.file_path = Some(path.to_string_lossy().to_string());
+                            }
+                        }
+                    }
                 } else if t.status != DownloadStatus::Cancelled {
                     let err = if error_msg.is_empty() {
                         "Download failed with unknown error".to_string()

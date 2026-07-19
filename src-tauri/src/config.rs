@@ -27,7 +27,7 @@ impl Default for PathsConfig {
             yt_dlp: String::new(),
             ffmpeg: String::new(),
             ffprobe: String::new(),
-            output_dir: "../downloads".into(),
+            output_dir: "./downloads".into(),
         }
     }
 }

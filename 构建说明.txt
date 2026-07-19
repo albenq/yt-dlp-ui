@@ -1,0 +1,22 @@
+opencode -s ses_08a518e3fffeYHMmLo7AURx77i
+
+清理完成，释放了 ~9.9 GB 磁盘空间。
+
+已删除（全部可重建）：
+目录					大小	                 重建方式
+src-tauri/target/		9,549 MB		npx tauri build
+bin/ (yt-dlp + ffmpeg)	219 MB		应用首次启动自动下载
+downloads/			101 MB		重新下载视频
+node_modules/			60 MB		npm install
+dist/					0.1 MB		npm run build
+
+保留的源码（2878 行）：
+- src/ — Svelte 前端 74.8 KB
+- src-tauri/src/ — Rust 后端 + 图标 + 配置 1 MB
+- public/ — 静态资源
+- package.json、vite.config.js、svelte.config.js 等
+
+后续构建：
+npm install         # 恢复 node_modules
+npm run build       # 构建前端
+npx tauri build     # 编译 Rust + 打包可执行程序

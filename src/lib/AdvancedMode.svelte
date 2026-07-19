@@ -9,6 +9,8 @@
   let isDownloading = false;
   let statusMsg = '';
   let presets = [];
+  $: urls = url.split('\n').map(u => u.trim()).filter(u => u.length > 0);
+  $: urlCount = urls.length;
 
   // Form state
   let form = {
@@ -37,7 +39,7 @@
   }
 
   let cmdPreview = '';
-  $: if (url || form) {
+  $: if (urlCount > 0 || form) {
     cmdPreview = buildArgs();
   }
 
@@ -80,22 +82,35 @@
     if (form.proxy) args.push('--proxy', `"${form.proxy}"`);
     if (form.geoBypass) args.push('--geo-bypass');
     if (form.sponsorBlock) args.push('--sponsorblock-remove', 'all');
-    if (url) args.push(url);
+    if (urlCount > 0) args.push(urls[0]);
     return args.join(' ');
   }
 
   async function handleDownload() {
-    if (!url) return;
+    const list = urls;
+    if (list.length === 0) return;
     isDownloading = true;
-    statusMsg = '正在添加下载...';
+    // Save current params as a temporary preset so startDownload uses these args
+    const tempPresetName = '__temp_adv__';
     try {
-      const id = await addDownload(url, '自定义', './downloads');
-      statusMsg = '正在启动...';
-      await startDownload(id);
-      statusMsg = '下载已添加到队列';
-    } catch (e) {
-      statusMsg = `失败: ${e}`;
+      await savePreset({ name: tempPresetName, description: '', args: buildArgs(), icon: '⚙' });
+    } catch (_) {}
+    let ok = 0, fail = 0;
+    for (let i = 0; i < list.length; i++) {
+      statusMsg = `[${i + 1}/${list.length}] 正在添加...`;
+      try {
+        const id = await addDownload(list[i], tempPresetName, './downloads');
+        await startDownload(id);
+        ok++;
+      } catch (e) {
+        fail++;
+        statusMsg = `[${i + 1}/${list.length}] 失败: ${e}`;
+      }
     }
+    const parts = [];
+    if (ok > 0) parts.push(`${ok} 个成功`);
+    if (fail > 0) parts.push(`${fail} 个失败`);
+    statusMsg = `批量下载完成: ${parts.join('，')}`;
     isDownloading = false;
   }
 
@@ -127,8 +142,13 @@
 
 <div class="card">
   <div class="input-group">
-    <label class="input-label">视频链接</label>
-    <input type="url" bind:value={url} placeholder="https://..." />
+    <label class="input-label">视频链接 {#if urlCount > 1}<span class="badge badge-primary" style="margin-left: 8px;">{urlCount} 个链接</span>{/if}</label>
+    <textarea
+      bind:value={url}
+      placeholder="https://..."
+      rows={Math.max(3, Math.min(urlCount + 1, 8))}
+      style="width: 100%; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; color: var(--text-primary); font-family: 'Outfit', sans-serif; font-size: 14px; outline: none; transition: var(--transition); resize: vertical;"
+    ></textarea>
   </div>
 
   <div style="display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 4px;">
@@ -316,9 +336,12 @@
   </div>
   <div style="background: #000; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; color: #22c55e; overflow-x: auto; white-space: pre-wrap; word-break: break-all; min-height: 60px;">
     yt-dlp {cmdPreview}
+    {#if urlCount > 1}
+      <div style="color: var(--accent-primary); margin-top: 4px;">... 共 {urlCount} 个链接，将依次添加到队列</div>
+    {/if}
   </div>
-  <button class="btn btn-primary" style="margin-top: 16px; width: 100%;" on:click={handleDownload} disabled={isDownloading || !url}>
-    {isDownloading ? '⏳ 处理中...' : '▶ 执行下载'}
+  <button class="btn btn-primary" style="margin-top: 16px; width: 100%;" on:click={handleDownload} disabled={isDownloading || urlCount === 0}>
+    {isDownloading ? '⏳ 处理中...' : urlCount > 1 ? `⬇ 批量下载 (${urlCount})` : '▶ 执行下载'}
   </button>
   {#if statusMsg}
     <div style="margin-top: 12px; font-size: 13px; color: var(--text-secondary); text-align: center;">{statusMsg}</div>

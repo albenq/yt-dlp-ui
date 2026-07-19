@@ -142,6 +142,7 @@ fn start_download(
         &ffmpeg_abs,
         &final_args,
         &output_dir_abs,
+        &state.app_dir,
     )
 }
 
@@ -193,6 +194,56 @@ fn open_output_dir(app_handle: tauri::AppHandle, path: String) -> Result<(), Str
              else { resolved.parent().unwrap_or(&resolved).to_path_buf() };
     app_handle.shell().open(dir.to_string_lossy().as_ref(), None)
         .map_err(|e| format!("无法打开目录: {}", e))?;
+    Ok(())
+}
+
+// ─── Play Video ────────────────────────────────────────────────────────
+
+#[tauri::command]
+fn play_with_ffplay(state: State<AppState>, file_path: String) -> Result<(), String> {
+    use std::process::Command;
+
+    // Resolve relative file path to absolute
+    let resolved = if !std::path::Path::new(&file_path).is_absolute() {
+        PathBuf::from(&state.app_dir).join(&file_path)
+    } else {
+        PathBuf::from(&file_path)
+    };
+
+    if !resolved.exists() {
+        return Err(format!("文件不存在: {}", resolved.display()));
+    }
+
+    // Search for ffplay.exe in multiple locations
+    let cfg = state.config.get();
+    let app_dir = &state.app_dir;
+
+    let parent_bin = PathBuf::from(app_dir).parent().map(|p| p.join("bin").join("ffplay.exe"));
+    let candidates: Vec<PathBuf> = vec![
+        // 1. Alongside configured ffmpeg path
+        if !cfg.paths.ffmpeg.is_empty() {
+            PathBuf::from(&cfg.paths.ffmpeg).parent().map(|p| p.join("ffplay.exe"))
+        } else { None },
+        // 2. app_dir/bin/ffplay.exe
+        Some(PathBuf::from(app_dir).join("bin").join("ffplay.exe")),
+        // 3. parent(app_dir)/bin/ffplay.exe (project root when app_dir is src-tauri/)
+        parent_bin,
+        // 4. In the same directory as the video file
+        resolved.parent().map(|p| p.join("ffplay.exe")),
+        // 5. System PATH
+        Some(PathBuf::from("ffplay")),
+        // 6. app_dir/ffplay.exe
+        Some(PathBuf::from(app_dir).join("ffplay.exe")),
+    ].into_iter().flatten().collect();
+
+    let ffplay = candidates.iter().find(|p| p.exists() || p.to_string_lossy() == "ffplay")
+        .ok_or_else(|| "未找到 ffplay.exe，请将 ffplay.exe 放入 bin/ 目录或安装 ffmpeg".to_string())?;
+
+    Command::new(ffplay)
+        .arg(resolved.to_string_lossy().as_ref())
+        .spawn()
+        .map_err(|e| format!("无法启动 ffplay: {}", e))?;
+
     Ok(())
 }
 
@@ -270,7 +321,7 @@ fn list_formats(url: String) -> Result<Vec<FormatEntry>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Determine application directory (for portable config)
+    // Determine application directory
     let app_dir = std::env::current_dir()
         .unwrap_or_default()
         .to_string_lossy()
@@ -323,6 +374,7 @@ pub fn run() {
             clear_history,
             list_formats,
             open_output_dir,
+            play_with_ffplay,
             auto_download::download_tool,
             auto_download::cancel_tool_download,
         ])

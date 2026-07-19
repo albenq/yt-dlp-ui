@@ -1,12 +1,13 @@
 <script>
   import { addDownload, startDownload } from './tauri.js';
+  import { open } from '@tauri-apps/plugin-dialog';
   import { _ } from './i18n.js';
 
   export let config = null;
 
   let url = '';
   let selectedPreset = '最佳画质';
-  let outputDir = '../downloads';
+  let outputDir = './downloads';
   let isDownloading = false;
   let statusMsg = '';
   let successCount = 0;
@@ -42,6 +43,13 @@
 
   $: if (url || outputDir || selectedPreset || availablePresets) {
     updatePreview();
+  }
+
+  async function handleBrowse() {
+    try {
+      const selected = await open({ directory: true, multiple: false, title: '选择下载目录' });
+      if (selected) outputDir = selected;
+    } catch (_) {}
   }
 
   async function handleDownload() {
@@ -119,7 +127,7 @@
     </div>
     <div class="input-group" style="flex: 0 0 120px;">
       <label class="input-label" style="visibility: hidden;">&nbsp;</label>
-      <button class="btn btn-secondary" style="width: 100%;" disabled>{$_('simple.browse')}</button>
+      <button class="btn btn-secondary" style="width: 100%;" on:click={handleBrowse}>{$_('simple.browse')}</button>
     </div>
   </div>
 

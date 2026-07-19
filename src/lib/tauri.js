@@ -69,6 +69,12 @@ export async function openOutputDir(path) {
   return await invoke('open_output_dir', { path });
 }
 
+// ─── Play Video ─────────────────────────────────────────────────────────────
+
+export async function playVideo(filePath) {
+  return await invoke('play_with_ffplay', { filePath });
+}
+
 // ─── History ───────────────────────────────────────────────────────────────
 
 export async function clearHistory() {

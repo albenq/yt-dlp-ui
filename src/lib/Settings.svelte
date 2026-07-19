@@ -1,6 +1,7 @@
 <script>
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { listen } from '@tauri-apps/api/event';
+  import { open } from '@tauri-apps/plugin-dialog';
   import { _, setLang } from './i18n.js';
   import { getConfig, saveConfig, updatePaths, updateNetwork, getConfigPath, detectTools, downloadTool, cancelToolDownload } from './tauri.js';
 
@@ -9,7 +10,7 @@
 
   let cfg = {
     general: { theme: 'dark', language: 'zh-CN', max_concurrent_downloads: 3, check_updates: true, auto_detect_tools: false, keep_history: true },
-    paths: { yt_dlp: '', ffmpeg: '', ffprobe: '', output_dir: '../downloads' },
+    paths: { yt_dlp: '', ffmpeg: '', ffprobe: '', output_dir: './downloads' },
     network: { proxy: '', cookies_file: '' },
   };
   let configPath = '';
@@ -89,15 +90,26 @@
     isSaving = false;
   }
 
-  function handleBrowse() {
-    alert('文件选择功能将在桌面版本中可用');
+  async function handleBrowse(targetField) {
+    try {
+      const selected = await open({ directory: true, multiple: false, title: '选择下载目录' });
+      if (selected) {
+        if (targetField === 'yt_dlp') cfg.paths.yt_dlp = selected;
+        else if (targetField === 'ffmpeg') cfg.paths.ffmpeg = selected;
+        else if (targetField === 'ffprobe') cfg.paths.ffprobe = selected;
+        else if (targetField === 'cookies') cfg.network.cookies_file = selected;
+        else cfg.paths.output_dir = selected;
+      }
+    } catch (e) {
+      saveMsg = `选择失败: ${e}`;
+    }
   }
 
   function handleReset() {
     if (confirm('确认重置所有设置为默认值？')) {
       cfg = {
         general: { theme: 'dark', language: 'zh-CN', max_concurrent_downloads: 3, check_updates: true, auto_detect_tools: false, keep_history: true },
-        paths: { yt_dlp: '', ffmpeg: '', ffprobe: '', output_dir: '../downloads' },
+        paths: { yt_dlp: '', ffmpeg: '', ffprobe: '', output_dir: './downloads' },
         network: { proxy: '', cookies_file: '' },
       };
     }
@@ -128,7 +140,7 @@
     <div style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 300px;">
       <div style="display: flex; align-items: center; gap: 10px;">
         <input type="text" bind:value={cfg.paths.yt_dlp} placeholder="自动检测中..." />
-        <button class="btn btn-secondary" on:click={handleBrowse}>浏览</button>
+        <button class="btn btn-secondary" on:click={() => handleBrowse('yt_dlp')}>浏览</button>
       </div>
       {#if dlProgress['yt-dlp'].active}
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -157,7 +169,7 @@
     <div style="display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 300px;">
       <div style="display: flex; align-items: center; gap: 10px;">
         <input type="text" bind:value={cfg.paths.ffmpeg} placeholder="未设置" />
-        <button class="btn btn-secondary" on:click={handleBrowse}>浏览</button>
+        <button class="btn btn-secondary" on:click={() => handleBrowse('ffmpeg')}>浏览</button>
       </div>
       {#if dlProgress['ffmpeg'].active}
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -185,18 +197,18 @@
     </div>
     <div style="display: flex; align-items: center; gap: 10px; min-width: 300px;">
       <input type="text" bind:value={cfg.paths.ffprobe} placeholder="自动检测中..." />
-      <button class="btn btn-secondary" on:click={handleBrowse}>浏览</button>
+      <button class="btn btn-secondary" on:click={() => handleBrowse('ffprobe')}>浏览</button>
     </div>
   </div>
 
   <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 0;">
     <div style="flex: 1;">
-      <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">默认下载目录</div>
-      <div style="font-size: 12px; color: var(--text-muted);">相对路径会基于应用目录解析</div>
+      <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">{$_('settings.output_dir')}</div>
+      <div style="font-size: 12px; color: var(--text-muted);">{$_('settings.output_dir.desc')}</div>
     </div>
     <div style="display: flex; align-items: center; gap: 10px; min-width: 300px;">
       <input type="text" bind:value={cfg.paths.output_dir} />
-      <button class="btn btn-secondary" on:click={handleBrowse}>浏览</button>
+      <button class="btn btn-secondary" on:click={() => handleBrowse('output_dir')}>浏览</button>
     </div>
   </div>
 </div>
@@ -224,7 +236,7 @@
     </div>
     <div style="display: flex; align-items: center; gap: 10px; min-width: 300px;">
       <input type="text" bind:value={cfg.network.cookies_file} placeholder="未选择" />
-      <button class="btn btn-secondary" on:click={handleBrowse}>浏览</button>
+      <button class="btn btn-secondary" on:click={() => handleBrowse('cookies')}>浏览</button>
     </div>
   </div>
 

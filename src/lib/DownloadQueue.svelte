@@ -1,9 +1,10 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { getTasks, cancelDownload, removeDownload, openOutputDir, clearHistory } from './tauri.js';
+  import { getTasks, cancelDownload, removeDownload, openOutputDir, clearHistory, playVideo } from './tauri.js';
 
   import { _ } from './i18n.js';
   export let config = null;
+  export let ffplayAvailable = false;
 
   let tasks = [];
   let intervalId = null;
@@ -36,6 +37,16 @@
       await openOutputDir(path);
     } catch (e) {
       console.error('Failed to open directory:', e);
+    }
+  }
+
+  let playError = '';
+  async function handlePlay(filePath) {
+    playError = '';
+    try {
+      await playVideo(filePath);
+    } catch (e) {
+      playError = `播放失败: ${e}`;
     }
   }
 
@@ -165,8 +176,14 @@
           </div>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
             <button class="btn btn-secondary" on:click={() => handleOpenDir(task.output_path)}>📂 打开目录</button>
+            {#if ffplayAvailable && task.file_path}
+              <button class="btn btn-primary" style="padding: 8px 16px; font-size: 12px;" on:click={() => handlePlay(task.file_path)}>▶ 播放</button>
+            {/if}
             <button class="btn btn-ghost" on:click={() => handleRemove(task.id)}>🗑 删除记录</button>
           </div>
+          {#if playError}
+            <div style="margin-top: 6px; font-size: 12px; color: var(--error);">{playError}</div>
+          {/if}
         </div>
       {/each}
     </div>

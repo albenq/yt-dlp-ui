@@ -7,6 +7,7 @@ pub struct ToolInfo {
     pub yt_dlp: Option<String>,
     pub ffmpeg: Option<String>,
     pub ffprobe: Option<String>,
+    pub ffplay: Option<String>,
     pub yt_dlp_version: Option<String>,
     pub ffmpeg_version: Option<String>,
 }
@@ -19,6 +20,7 @@ pub fn detect_tools(app_dir: &str, check_version: bool) -> ToolInfo {
         yt_dlp: None,
         ffmpeg: None,
         ffprobe: None,
+        ffplay: None,
         yt_dlp_version: None,
         ffmpeg_version: None,
     };
@@ -63,15 +65,32 @@ pub fn detect_tools(app_dir: &str, check_version: bool) -> ToolInfo {
                 }
             }
         }
+        if info.ffplay.is_none() {
+            for name in &ffplay_names() {
+                let path = dir.join(name);
+                if path.exists() {
+                    info.ffplay = Some(path.to_string_lossy().to_string());
+                    break;
+                }
+            }
+        }
     }
 
-    // Check ffprobe alongside ffmpeg
+    // Check ffprobe and ffplay alongside ffmpeg
     if let Some(ref ffmpeg_path) = info.ffmpeg {
         if let Some(dir) = Path::new(ffmpeg_path).parent() {
             for name in &ffprobe_names() {
                 let path = dir.join(name);
                 if path.exists() {
                     info.ffprobe = Some(path.to_string_lossy().to_string());
+                    break;
+                }
+            }
+            // Also check for ffplay in the same directory
+            for name in &ffplay_names() {
+                let path = dir.join(name);
+                if path.exists() {
+                    info.ffplay = Some(path.to_string_lossy().to_string());
                     break;
                 }
             }
@@ -98,6 +117,11 @@ pub fn detect_tools(app_dir: &str, check_version: bool) -> ToolInfo {
             info.ffprobe = Some(path);
         }
     }
+    if info.ffplay.is_none() {
+        if let Some(path) = which("ffplay") {
+            info.ffplay = Some(path);
+        }
+    }
 
     info
 }
@@ -116,6 +140,14 @@ fn ffprobe_names() -> Vec<String> {
         vec!["ffprobe.exe".into(), "ffprobe".into()]
     } else {
         vec!["ffprobe".into()]
+    }
+}
+
+fn ffplay_names() -> Vec<String> {
+    if cfg!(target_os = "windows") {
+        vec!["ffplay.exe".into(), "ffplay".into()]
+    } else {
+        vec!["ffplay".into()]
     }
 }
 
